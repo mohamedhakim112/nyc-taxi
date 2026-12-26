@@ -1,6 +1,12 @@
 # City Pulse · New York yellow taxis
 
-How do trip length and fare change during the busiest hours of the day? Download [index.html](index.html) and open it locally. Pick a day or time window to explore the dashboard. The page includes the summary data it uses.
+**[Open the live demo](https://mohamedhakim112.github.io/nyc-taxi/)** · [Download the offline version](https://raw.githubusercontent.com/mohamedhakim112/nyc-taxi/main/index.html)
+
+Choose **Weekdays** and switch between **Peak** and **Off-peak** to compare fares and travel times.
+
+[![City Pulse taxi dashboard with time filters and trip statistics](preview.png)](https://mohamedhakim112.github.io/nyc-taxi/)
+
+For offline use, save the linked HTML file and open it in a browser. The data used by the demo is embedded in the file.
 
 ## January 2024 in numbers
 
