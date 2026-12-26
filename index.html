@@ -1,0 +1,772 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7f2">
+  <meta name="description" content="An interactive dashboard exploring New York City yellow taxi trips in January 2024.">
+  <title>City Pulse — January 2024 Taxi Trips</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --canvas: #f5f7f2;
+      --paper: #ffffff;
+      --ink: #193d39;
+      --ink-soft: #41615a;
+      --muted: #74847a;
+      --line: #dce5dc;
+      --line-strong: #c9d6ca;
+      --green: #174a45;
+      --green-mid: #5f9689;
+      --lime: #c4d96b;
+      --clay: #d28b61;
+      --clay-pale: #f7eee8;
+      --shadow: 0 18px 45px rgba(25, 61, 57, .055);
+      --radius: 18px;
+      --radius-sm: 12px;
+      --focus: 0 0 0 3px rgba(23, 74, 69, .2);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    button { color: inherit; font: inherit; }
+    button:focus-visible, a:focus-visible, summary:focus-visible { outline: none; box-shadow: var(--focus); }
+    .page { width: min(1440px, 100%); margin: 0 auto; padding: 0 48px 48px; }
+    .topbar { height: 82px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); }
+    .brand { display: inline-flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none; }
+    .brand-mark { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--green); color: #fff; font-size: 13px; font-weight: 800; letter-spacing: .04em; direction: ltr; }
+    .brand-name { display: block; font-size: 15px; font-weight: 800; line-height: 1.3; }
+    .brand-sub { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; font-weight: 400; }
+    .top-actions { display: flex; align-items: center; gap: 12px; }
+    .month-chip { display: inline-flex; align-items: center; gap: 9px; padding: 8px 13px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255,255,255,.55); color: var(--ink-soft); font-size: 12px; white-space: nowrap; }
+    .month-chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green-mid); box-shadow: 0 0 0 3px rgba(95,150,137,.14); }
+    .quiet-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 13px; border: 1px solid var(--line); border-radius: 11px; background: transparent; color: var(--ink-soft); cursor: pointer; transition: background .16s ease, border-color .16s ease, transform .16s ease; }
+    .quiet-button:hover { background: #fff; border-color: var(--line-strong); }
+    .quiet-button:active { transform: translateY(1px); }
+    .quiet-button svg { width: 16px; height: 16px; }
+    .hero { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(265px, .7fr); gap: 34px; align-items: end; padding: 50px 0 33px; }
+    .eyebrow { display: flex; align-items: center; gap: 9px; margin: 0 0 13px; color: var(--green-mid); font-size: 12px; font-weight: 800; letter-spacing: .045em; }
+    .eyebrow::before { content: ""; width: 24px; height: 1px; background: var(--clay); }
+    h1 { max-width: 760px; margin: 0; font-size: clamp(36px, 4.2vw, 58px); line-height: 1.22; letter-spacing: -.045em; font-weight: 700; }
+    h1 em { color: var(--green-mid); font-style: normal; }
+    .hero-copy { max-width: 670px; margin: 16px 0 0; color: var(--muted); font-size: 15px; }
+    .hero-insight { min-height: 174px; position: relative; overflow: hidden; padding: 23px 25px; border-radius: var(--radius); background: var(--green); color: #f7f8f0; box-shadow: var(--shadow); }
+    .hero-insight::after { content: ""; position: absolute; left: -25px; bottom: -90px; width: 205px; height: 205px; border: 1px solid rgba(196,217,107,.19); border-radius: 50%; box-shadow: 0 0 0 22px rgba(196,217,107,.035), 0 0 0 48px rgba(196,217,107,.025); pointer-events: none; }
+    .hero-insight-label { position: relative; z-index: 1; color: #d8e3d9; font-size: 12px; }
+    .hero-hour { position: relative; z-index: 1; margin: 10px 0 0; color: var(--lime); direction: ltr; text-align: left; font-size: clamp(38px, 4vw, 52px); font-weight: 700; line-height: 1.15; letter-spacing: -.035em; }
+    .hero-insight-detail { position: relative; z-index: 1; margin: 6px 0 0; color: #d8e3d9; font-size: 12px; }
+    .hero-insight-detail strong { color: #fff; font-weight: 700; }
+
+    .control-deck { display: flex; align-items: end; justify-content: space-between; gap: 20px; padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(255,255,255,.68); }
+    .filter-groups { display: flex; flex-wrap: wrap; gap: 25px; }
+    .filter-group { display: grid; gap: 7px; }
+    .filter-label { color: var(--muted); font-size: 11px; font-weight: 700; }
+    .segmented { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border-radius: 12px; background: #eef2ec; }
+    .segment { min-height: 34px; padding: 5px 13px; border: 0; border-radius: 9px; background: transparent; color: var(--ink-soft); font-size: 12px; cursor: pointer; white-space: nowrap; transition: background .16s ease, color .16s ease, box-shadow .16s ease; }
+    .segment:hover { color: var(--green); }
+    .segment[aria-pressed="true"] { background: var(--green); color: #fff; box-shadow: 0 3px 8px rgba(23,74,69,.13); }
+    .segment:active { transform: translateY(1px); }
+    .reset-button { min-height: 38px; white-space: nowrap; }
+
+    .section-heading { display: flex; justify-content: space-between; align-items: end; gap: 16px; margin: 36px 0 16px; }
+    .section-heading h2 { margin: 0; font-size: 19px; line-height: 1.4; letter-spacing: -.025em; }
+    .section-heading p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .section-kicker { color: var(--muted); font-size: 11px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 13px; }
+    .kpi { min-height: 136px; position: relative; overflow: hidden; padding: 19px 21px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); box-shadow: 0 7px 20px rgba(25,61,57,.025); }
+    .kpi::before { content: ""; position: absolute; top: 0; right: 20px; left: 20px; height: 2px; background: var(--line); }
+    .kpi:first-child::before { background: var(--lime); }
+    .kpi-label { color: var(--muted); font-size: 12px; }
+    .kpi-value { margin-top: 12px; font-size: clamp(24px, 2.4vw, 31px); line-height: 1.15; font-weight: 700; letter-spacing: -.045em; font-variant-numeric: tabular-nums; direction: ltr; text-align: left; }
+    .kpi-foot { margin-top: 8px; color: var(--muted); font-size: 11px; }
+    .kpi-foot .accent-dot { display: inline-block; width: 6px; height: 6px; margin-inline-end: 5px; border-radius: 50%; background: var(--clay); vertical-align: 1px; }
+    .sample-facts { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; margin-top: 10px; }
+    .sample-fact { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.52); color: var(--muted); font-size: 10px; }
+    .sample-fact strong { color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    .main-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(290px, .8fr); gap: 14px; margin-top: 15px; align-items: stretch; }
+    .panel { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); box-shadow: var(--shadow); }
+    .panel-pad { padding: 22px 23px; }
+    .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
+    .panel-title { margin: 0; font-size: 16px; letter-spacing: -.02em; }
+    .panel-subtitle { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+    .metric-switch { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: #fafbf8; }
+    .metric-button { padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 11px; cursor: pointer; white-space: nowrap; transition: background .16s ease, color .16s ease; }
+    .metric-button:hover { color: var(--green); }
+    .metric-button[aria-pressed="true"] { background: #eaf0df; color: var(--green); font-weight: 700; }
+    .chart-meta { display: flex; justify-content: space-between; align-items: center; margin: 20px 0 4px; color: var(--muted); font-size: 11px; }
+    .chart-meta span:first-child { display: inline-flex; align-items: center; gap: 7px; }
+    .legend-mark { width: 8px; height: 8px; border-radius: 3px; background: var(--green-mid); }
+    .legend-mark.hot { background: var(--clay); }
+    .hour-chart-wrap { width: 100%; overflow: hidden; direction: ltr; }
+    .hour-chart { display: block; width: 100%; height: auto; min-height: 190px; overflow: visible; }
+    .hour-chart .gridline { stroke: #e8eee7; stroke-width: 1; }
+    .hour-chart .axis-label { fill: #86948a; font: 11px "Segoe UI", Arial, sans-serif; }
+    .hour-chart .bar { fill: #7da99a; transition: y .24s ease, height .24s ease, opacity .16s ease; }
+    .hour-chart .bar.peak-band { fill: #4d8879; }
+    .hour-chart .bar.is-max { fill: var(--clay); }
+    .hour-chart .bar:hover { opacity: .76; }
+    .hour-note { display: flex; align-items: center; gap: 9px; margin-top: 10px; padding-top: 13px; border-top: 1px solid #edf1ec; color: var(--muted); font-size: 11px; }
+    .hour-note .note-spark { width: 22px; height: 22px; flex: 0 0 22px; display: grid; place-items: center; border-radius: 7px; background: #eff4e3; color: var(--green); font-size: 12px; }
+    .hour-note strong { color: var(--ink); }
+
+    .compare-panel { display: flex; flex-direction: column; }
+    .compare-panel .panel-pad { flex: 1; display: flex; flex-direction: column; }
+    .compare-intro { margin: 15px 0 18px; padding: 13px 14px; border-radius: 11px; background: #f4f7ed; color: var(--ink-soft); font-size: 11px; }
+    .compare-intro strong { color: var(--green); }
+    .compare-row { margin-bottom: 17px; }
+    .compare-labels { display: flex; justify-content: space-between; gap: 14px; margin-bottom: 6px; font-size: 11px; }
+    .compare-labels span:first-child { color: var(--muted); }
+    .compare-labels strong { direction: ltr; font-variant-numeric: tabular-nums; }
+    .compare-track { height: 7px; overflow: hidden; border-radius: 999px; background: #edf1eb; }
+    .compare-fill { height: 100%; border-radius: inherit; background: var(--green-mid); transition: width .24s ease; }
+    .compare-fill.off { background: var(--clay); }
+    .compare-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: auto; padding-top: 14px; border-top: 1px solid #edf1ec; }
+    .pair-stat { padding: 12px; border-radius: 10px; background: #fafbf8; }
+    .pair-stat span { display: block; color: var(--muted); font-size: 10px; }
+    .pair-stat strong { display: block; margin-top: 3px; font-size: 16px; direction: ltr; text-align: left; font-variant-numeric: tabular-nums; }
+
+    .lower-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 14px; margin-top: 15px; }
+    .day-chart { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 12px; align-items: end; min-height: 184px; padding-top: 18px; direction: ltr; }
+    .day-item { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center; }
+    .day-count { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; direction: ltr; }
+    .day-track { width: min(100%, 34px); height: 102px; display: flex; align-items: end; overflow: hidden; border-radius: 8px 8px 4px 4px; background: #f0f3ed; }
+    .day-fill { width: 100%; min-height: 2px; border-radius: inherit; background: #a8c4a0; transition: height .24s ease; }
+    .day-item.is-max .day-fill { background: var(--clay); }
+    .day-name { color: var(--ink-soft); font-size: 10px; white-space: nowrap; }
+    .day-insight { display: flex; align-items: flex-start; gap: 10px; margin-top: 16px; padding: 12px 13px; border: 1px solid #e9eee5; border-radius: 11px; background: #fbfcf9; color: var(--muted); font-size: 11px; }
+    .day-insight-mark { display: grid; flex: 0 0 23px; width: 23px; height: 23px; place-items: center; border-radius: 7px; background: #f7eee8; color: #a75f3b; font-weight: 700; }
+    .day-insight strong { color: var(--ink); }
+    .route-list { display: grid; margin-top: 16px; }
+    .route-row { display: grid; grid-template-columns: 25px minmax(78px,.72fr) minmax(55px,1fr) 70px; align-items: center; gap: 10px; min-height: 40px; border-bottom: 1px solid #edf1ec; }
+    .route-row:last-child { border: 0; }
+    .route-rank { color: #9aaa9d; font-size: 10px; font-variant-numeric: tabular-nums; }
+    .route-pair { direction: ltr; text-align: left; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .route-bar-wrap { position: relative; height: 6px; overflow: hidden; border-radius: 999px; background: #edf1eb; }
+    .route-bar { height: 100%; border-radius: inherit; background: #9fbe9a; }
+    .route-count { color: var(--muted); font-size: 10px; text-align: left; font-variant-numeric: tabular-nums; direction: ltr; }
+    .zone-note { margin: 13px 0 0; color: var(--muted); font-size: 10px; }
+
+    .analysis-grid { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 14px; margin-top: 15px; }
+    .pca-value { display: flex; align-items: baseline; gap: 7px; margin: 17px 0 0; }
+    .pca-value strong { color: var(--green); font-size: 38px; line-height: 1; letter-spacing: -.055em; direction: ltr; }
+    .pca-value span { color: var(--muted); font-size: 12px; }
+    .pca-bar { display: flex; height: 12px; overflow: hidden; margin: 17px 0 11px; border-radius: 99px; background: #eef2ec; direction: ltr; }
+    .pca-bar i:nth-child(1) { background: var(--green); }
+    .pca-bar i:nth-child(2) { background: #7fa88b; }
+    .pca-bar i:nth-child(3) { background: var(--lime); }
+    .pca-bar i:nth-child(4) { background: #edf1eb; }
+    .pca-legend { display: flex; flex-wrap: wrap; gap: 8px 15px; color: var(--muted); font-size: 10px; }
+    .pca-legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .pca-legend i { width: 7px; height: 7px; border-radius: 2px; background: var(--green); }
+    .pca-legend span:nth-child(2) i { background: #7fa88b; }
+    .pca-legend span:nth-child(3) i { background: var(--lime); }
+    .corr-list { display: grid; gap: 14px; margin-top: 17px; }
+    .corr-item { display: grid; grid-template-columns: minmax(110px, .8fr) minmax(70px, 1fr) 37px; align-items: center; gap: 10px; }
+    .corr-name { color: var(--ink-soft); font-size: 11px; }
+    .corr-track { height: 6px; overflow: hidden; border-radius: 999px; background: #edf1eb; }
+    .corr-fill { height: 100%; border-radius: inherit; background: var(--green-mid); }
+    .corr-item:first-child .corr-fill { background: var(--clay); }
+    .corr-value { color: var(--ink); font-size: 11px; direction: ltr; text-align: left; font-variant-numeric: tabular-nums; }
+    .corr-note { margin: 14px 0 0; color: var(--muted); font-size: 10px; }
+    .deep-dive { margin-top: 16px; }
+    .deep-section-title { margin: 35px 0 14px; }
+    .deep-section-title h2 { margin: 0; font-size: 20px; letter-spacing: -.03em; }
+    .deep-section-title p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .distribution-grid, .trend-grid, .deep-two, .probability-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
+    .deep-two { grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 14px; }
+    .deep-card { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); box-shadow: var(--shadow); }
+    .deep-card h3 { margin: 0; font-size: 14px; letter-spacing: -.015em; }
+    .deep-card .sub { margin: 4px 0 0; color: var(--muted); font-size: 10px; }
+    .histogram, .mini-trend { display: block; width: 100%; height: auto; margin-top: 12px; overflow: visible; }
+    .histogram .axis, .mini-trend .axis { stroke: #e6ece5; stroke-width: 1; }
+    .histogram .label, .mini-trend .label { fill: #86948a; font: 10px "Segoe UI", Arial, sans-serif; }
+    .histogram .hist-bar { fill: #7da99a; }
+    .histogram .hist-bar.emphasis { fill: var(--clay); }
+    .deep-foot { margin: 9px 0 0; color: var(--muted); font-size: 10px; }
+    .trend-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    .mini-trend .trend-line { fill: none; stroke: var(--green-mid); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .mini-trend .trend-dot { fill: var(--clay); stroke: #fff; stroke-width: 2; }
+    .heatmap-scroll { overflow-x: auto; margin-top: 15px; padding-bottom: 5px; }
+    .heatmap-grid { min-width: 760px; display: grid; grid-template-columns: 92px repeat(12,minmax(35px,1fr)); gap: 3px; direction: ltr; }
+    .heat-label { display: flex; align-items: center; justify-content: flex-end; padding-right: 5px; color: var(--muted); font-size: 9px; white-space: nowrap; }
+    .heat-cell { min-height: 30px; display: grid; place-items: center; border-radius: 5px; color: var(--ink); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .heat-cell.diag { color: #fff; background: var(--green) !important; }
+    .heat-legend { display: flex; align-items: center; gap: 8px; margin-top: 11px; color: var(--muted); font-size: 10px; }
+    .heat-gradient { width: 90px; height: 7px; border-radius: 99px; background: linear-gradient(90deg,#d28b61,#f2f3ed,#174a45); }
+    .scree-bars { height: 190px; display: grid; grid-template-columns: repeat(8,minmax(0,1fr)); align-items: end; gap: 10px; margin-top: 18px; padding: 10px 3px 0; border-bottom: 1px solid var(--line-strong); }
+    .scree-item { height: 100%; display: flex; flex-direction: column; justify-content: end; align-items: center; gap: 6px; }
+    .scree-value { color: var(--muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .scree-bar { width: min(100%,30px); min-height: 3px; border-radius: 6px 6px 0 0; background: #8bae91; }
+    .scree-item:nth-child(-n+3) .scree-bar { background: var(--green); }
+    .scree-label { margin-bottom: 5px; color: var(--ink-soft); font-size: 10px; }
+    .stat-grid-small { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; margin-top: 15px; }
+    .stat-small { padding: 12px; border: 1px solid #edf1ec; border-radius: 10px; background: #fbfcfa; }
+    .stat-small span { display: block; color: var(--muted); font-size: 10px; }
+    .stat-small strong { display: block; margin-top: 4px; font-size: 18px; font-variant-numeric: tabular-nums; }
+    .probability-grid { grid-template-columns: repeat(5,minmax(0,1fr)); margin-top: 14px; }
+    .probability-card { min-height: 106px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+    .probability-card strong { display: block; color: var(--green); font-size: 22px; line-height: 1.2; direction: ltr; text-align: left; }
+    .probability-card span { display: block; margin-top: 8px; color: var(--muted); font-size: 10px; }
+    .test-callout { margin-top: 13px; padding: 13px 14px; border-radius: 10px; background: #f3f6ed; color: var(--ink-soft); font-size: 11px; }
+    .test-callout strong { color: var(--green); }
+    .payment-list { display: grid; gap: 11px; margin-top: 18px; }
+    .payment-row { display: grid; grid-template-columns: 95px 1fr 74px; align-items: center; gap: 10px; font-size: 10px; }
+    .payment-track { height: 8px; overflow: hidden; border-radius: 99px; background: #edf1eb; }
+    .payment-fill { height: 100%; border-radius: inherit; background: var(--green-mid); }
+    .payment-row:first-child .payment-fill { background: var(--clay); }
+    .payment-row strong { text-align: right; font-variant-numeric: tabular-nums; }
+
+    .method-panel { margin-top: 15px; overflow: hidden; }
+    .method-panel details { width: 100%; }
+    .method-panel summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 19px 23px; cursor: pointer; list-style: none; }
+    .method-panel summary::-webkit-details-marker { display: none; }
+    .method-summary-title { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; }
+    .method-icon { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: #eff4e3; color: var(--green); }
+    .method-meta { margin-inline-start: auto; color: var(--muted); font-size: 11px; font-weight: 400; }
+    .chevron { width: 17px; height: 17px; color: var(--muted); transition: transform .18s ease; }
+    details[open] .chevron { transform: rotate(180deg); }
+    .method-content { padding: 0 23px 22px; border-top: 1px solid #edf1ec; }
+    .method-copy { max-width: 920px; margin: 17px 0; color: var(--muted); font-size: 11px; }
+    .stage-list { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
+    .stage { min-width: 0; padding: 12px; border: 1px solid #edf1ec; border-radius: 10px; background: #fbfcfa; }
+    .stage-name { color: var(--muted); font-size: 10px; }
+    .stage-count { margin-top: 5px; color: var(--ink); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .stage-track { height: 4px; margin-top: 9px; overflow: hidden; border-radius: 99px; background: #edf1eb; }
+    .stage-fill { height: 100%; border-radius: inherit; background: #a8c4a0; }
+    .quality-note { display: flex; align-items: flex-start; gap: 10px; margin-top: 13px; padding: 12px; border-radius: 10px; background: var(--clay-pale); color: #81563e; font-size: 10px; }
+    .quality-note strong { color: #70472f; }
+    .quality-icon { flex: 0 0 auto; font-size: 14px; line-height: 1.2; }
+    .footer { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-top: 27px; padding-top: 17px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; }
+    .footer strong { color: var(--ink-soft); font-weight: 700; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+    @media (max-width: 1050px) {
+      .page { padding-right: 30px; padding-left: 30px; }
+      .hero { gap: 24px; }
+      .main-grid { grid-template-columns: minmax(0, 1.45fr) minmax(270px, .85fr); }
+      .panel-pad { padding: 20px; }
+      .stage-list { grid-template-columns: repeat(3,minmax(0,1fr)); }
+      .probability-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    }
+    @media (max-width: 780px) {
+      .page { padding-right: 22px; padding-left: 22px; }
+      .hero { grid-template-columns: 1fr; align-items: start; padding-top: 37px; }
+      .hero-insight { min-height: 145px; }
+      .hero-hour { font-size: 42px; }
+      .control-deck { align-items: flex-start; flex-direction: column; }
+      .filter-groups { width: 100%; gap: 14px 22px; }
+      .reset-button { align-self: flex-start; }
+      .kpi-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .sample-facts { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .main-grid, .lower-grid, .analysis-grid { grid-template-columns: 1fr; }
+      .distribution-grid, .trend-grid { grid-template-columns: 1fr; }
+      .deep-two { grid-template-columns: 1fr; }
+      .compare-panel .panel-pad { min-height: 260px; }
+      .day-track { height: 93px; }
+      .section-heading { margin-top: 30px; }
+    }
+    @media (max-width: 520px) {
+      .page { padding-right: 15px; padding-left: 15px; padding-bottom: 30px; }
+      .topbar { height: 70px; }
+      .top-actions { gap: 7px; }
+      .month-chip { padding: 7px 9px; font-size: 10px; }
+      .quiet-button { min-height: 36px; padding: 7px 9px; font-size: 11px; }
+      .quiet-button .button-text { display: none; }
+      .hero { gap: 20px; padding: 31px 0 25px; }
+      h1 { font-size: 38px; }
+      .hero-copy { font-size: 13px; }
+      .hero-insight { padding: 19px 20px; }
+      .filter-groups { flex-direction: column; gap: 13px; }
+      .segmented { width: fit-content; max-width: 100%; }
+      .segment { padding-right: 10px; padding-left: 10px; font-size: 11px; }
+      .section-heading { align-items: flex-start; margin: 27px 0 13px; }
+      .section-heading h2 { font-size: 17px; }
+      .kpi-grid { gap: 9px; }
+      .kpi { min-height: 118px; padding: 16px 14px; }
+      .kpi-value { margin-top: 10px; font-size: 23px; }
+      .kpi-label { font-size: 11px; }
+      .kpi-foot { font-size: 10px; }
+      .panel-pad { padding: 17px 15px; }
+      .panel-head { flex-direction: column; align-items: flex-start; }
+      .metric-switch { width: 100%; }
+      .metric-button { flex: 1; padding-right: 7px; padding-left: 7px; font-size: 10px; }
+      .hour-chart { min-height: 150px; }
+      .day-chart { gap: 5px; min-height: 165px; }
+      .day-track { width: min(100%, 28px); height: 85px; }
+      .day-name { font-size: 9px; }
+      .day-count { font-size: 9px; }
+      .route-row { grid-template-columns: 20px minmax(70px,.8fr) minmax(35px,1fr) 56px; gap: 7px; }
+      .route-pair { font-size: 12px; }
+      .route-count { font-size: 9px; }
+      .corr-item { grid-template-columns: minmax(100px, .9fr) minmax(50px, 1fr) 32px; gap: 7px; }
+      .corr-name { font-size: 10px; }
+      .method-panel summary { padding: 16px; }
+      .method-meta { display: none; }
+      .method-content { padding: 0 15px 17px; }
+      .stage-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .probability-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .payment-row { grid-template-columns: 85px 1fr 65px; gap: 7px; }
+      .footer { align-items: flex-start; flex-direction: column; gap: 5px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+    }
+    @media print {
+      body { background: #fff; }
+      .page { width: 100%; padding: 0 14px; }
+      .quiet-button, .control-deck { display: none !important; }
+      .panel, .kpi { box-shadow: none; break-inside: avoid; }
+      .method-panel details:not([open]) > .method-content { display: block !important; }
+      .method-panel summary { cursor: default; }
+      .footer { margin-top: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page" id="top">
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="City Pulse, back to top">
+        <span class="brand-mark" aria-hidden="true">NY</span>
+        <span><span class="brand-name">City Pulse</span><span class="brand-sub">New York taxi movement</span></span>
+      </a>
+      <div class="top-actions">
+        <span class="month-chip">Yellow taxi trips · January 2024</span>
+        <button class="quiet-button" id="print-button" type="button" aria-label="Print or save the report as PDF">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 7V3.5h10V7M5.5 14H4a1.5 1.5 0 0 1-1.5-1.5v-3A1.5 1.5 0 0 1 4 8h12a1.5 1.5 0 0 1 1.5 1.5v3A1.5 1.5 0 0 1 16 14h-1.5M5.5 11.5h9v5h-9z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="button-text">Print report</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="hero" aria-labelledby="page-title">
+      <div>
+        <p class="eyebrow">Urban data <span aria-hidden="true">/</span> Monthly brief</p>
+        <h1 id="page-title">The city, <em>hour by hour.</em></h1>
+        <p class="hero-copy">An interactive look at yellow taxi movement: when trips begin, how weekday patterns shift, and what fare and trip duration reveal about the city's rhythm.</p>
+      </div>
+      <aside class="hero-insight" aria-label="Busiest pickup hour for the current filters">
+        <div class="hero-insight-label">Busiest pickup hour</div>
+        <div class="hero-hour" id="hero-hour">18:00</div>
+        <p class="hero-insight-detail" id="hero-hour-detail">There were <strong>200,332</strong> trips in the current selection</p>
+      </aside>
+    </section>
+
+    <section class="control-deck" aria-label="Report filters">
+      <div class="filter-groups">
+        <div class="filter-group">
+          <span class="filter-label" id="day-filter-label">Day type</span>
+          <div class="segmented" role="group" aria-labelledby="day-filter-label">
+            <button class="segment" type="button" data-day="all" aria-pressed="true">All days</button>
+            <button class="segment" type="button" data-day="weekdays" aria-pressed="false">Weekdays</button>
+            <button class="segment" type="button" data-day="weekend" aria-pressed="false">Weekend</button>
+          </div>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label" id="period-filter-label">Pickup period</span>
+          <div class="segmented" role="group" aria-labelledby="period-filter-label">
+            <button class="segment" type="button" data-period="all" aria-pressed="true">All day</button>
+            <button class="segment" type="button" data-period="peak" aria-pressed="false">Peak</button>
+            <button class="segment" type="button" data-period="offpeak" aria-pressed="false">Off-peak</button>
+          </div>
+        </div>
+      </div>
+      <button class="quiet-button reset-button" id="reset-button" type="button">
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.3 8A6 6 0 1 1 4 11M4.3 8V4.8M4.3 8h3.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Reset
+      </button>
+    </section>
+
+    <section aria-labelledby="overview-title">
+      <div class="section-heading">
+        <div><h2 id="overview-title">Sample overview</h2><p id="filter-caption">All days · All day</p></div>
+        <span class="section-kicker">Values update with filters</span>
+      </div>
+      <div class="kpi-grid">
+        <article class="kpi"><div class="kpi-label">Trips</div><div class="kpi-value" id="kpi-trips">2,786,363</div><div class="kpi-foot"><span class="accent-dot"></span>Cleaned sample</div></article>
+        <article class="kpi"><div class="kpi-label">Average fare</div><div class="kpi-value" id="kpi-fare">$17.95</div><div class="kpi-foot">Per trip · USD</div></article>
+        <article class="kpi"><div class="kpi-label">Average trip duration</div><div class="kpi-value" id="kpi-duration">14.95 min</div><div class="kpi-foot">Pickup to drop-off</div></article>
+        <article class="kpi"><div class="kpi-label">Average distance</div><div class="kpi-value" id="kpi-distance">3.28 mi</div><div class="kpi-foot">Miles per trip</div></article>
+      </div>
+      <div class="sample-facts" aria-label="Additional notebook summary statistics">
+        <div class="sample-fact"><span>Median fare</span><strong>$12.80</strong></div>
+        <div class="sample-fact"><span>Median trip duration</span><strong>11.63 min</strong></div>
+        <div class="sample-fact"><span>Median trip distance</span><strong>1.69 mi</strong></div>
+        <div class="sample-fact"><span>Average speed</span><strong>11.45 mph</strong></div>
+      </div>
+    </section>
+
+    <section class="main-grid" aria-label="Hourly movement analysis">
+      <article class="panel panel-pad">
+        <div class="panel-head">
+          <div><h2 class="panel-title">Trips across the day</h2><p class="panel-subtitle">Pickup hour · January 2024</p></div>
+          <div class="metric-switch" role="group" aria-label="Chart metric">
+            <button class="metric-button" type="button" data-metric="trips" aria-pressed="true">Trip count</button>
+            <button class="metric-button" type="button" data-metric="fare" aria-pressed="false">Avg. fare</button>
+            <button class="metric-button" type="button" data-metric="duration" aria-pressed="false">Avg. duration</button>
+          </div>
+        </div>
+        <div class="chart-meta"><span><i class="legend-mark" aria-hidden="true"></i><span id="hour-legend">Trips by pickup hour</span></span><span id="hour-unit">Trips / hour</span></div>
+        <div class="hour-chart-wrap" id="hour-chart" aria-live="off"></div>
+        <div class="hour-note"><span class="note-spark" aria-hidden="true">↗</span><span id="hour-note-text">Trip volume rises through the day and reaches its peak in the evening.</span></div>
+      </article>
+
+      <aside class="panel compare-panel">
+        <div class="panel-pad">
+          <div><h2 class="panel-title">Peak vs. off-peak</h2><p class="panel-subtitle">Average fare and duration</p></div>
+          <div class="compare-intro" id="compare-intro">Peak hours follow the notebook definition: <strong>07–09</strong> and <strong>16–19</strong>.</div>
+          <div id="peak-comparison"></div>
+          <div class="compare-pair">
+            <div class="pair-stat"><span>Peak trips</span><strong id="peak-trips">1,058,144</strong></div>
+            <div class="pair-stat"><span>Off-peak trips</span><strong id="offpeak-trips">1,728,219</strong></div>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <section class="lower-grid" aria-label="Weekday patterns and routes">
+      <article class="panel panel-pad">
+        <div class="panel-head"><div><h2 class="panel-title">Trips by day of week</h2><p class="panel-subtitle">Follows the selected pickup period</p></div></div>
+        <div class="day-chart" id="day-chart" role="img" aria-label="Trips by day of week"></div>
+        <div class="day-insight"><span class="day-insight-mark" aria-hidden="true">i</span><span id="day-insight-text">Wednesday has the most trips across the full sample.</span></div>
+      </article>
+      <article class="panel panel-pad">
+        <div class="panel-head"><div><h2 class="panel-title">Most frequent zone pairs</h2><p class="panel-subtitle">Pickup → drop-off · Full sample</p></div><span class="section-kicker">Top 8</span></div>
+        <div class="route-list" id="route-list"></div>
+        <p class="zone-note">The source only includes zone IDs; names and coordinates are unavailable for a map.</p>
+      </article>
+    </section>
+
+    <section class="deep-dive" aria-label="Full notebook analysis">
+      <div class="deep-section-title"><h2>Notebook analysis</h2><p>Distributions and hourly trends from the final cleaned sample</p></div>
+      <div class="distribution-grid">
+        <article class="deep-card"><h3>Trip duration distribution</h3><p class="sub">Five-minute bins · trips from 1 to 180 minutes</p><div id="hist-duration"></div><p class="deep-foot">Median <strong>11.63 min</strong> · Mean <strong>14.95 min</strong></p></article>
+        <article class="deep-card"><h3>Fare distribution</h3><p class="sub">$5 bins · fares up to $100</p><div id="hist-fare"></div><p class="deep-foot">Median <strong>$12.80</strong> · Negative values remain in the source sample</p></article>
+        <article class="deep-card"><h3>Trip distance distribution</h3><p class="sub">One-mile bins · distances up to 30 miles</p><div id="hist-distance"></div><p class="deep-foot">Median <strong>1.69 mi</strong> · Mean <strong>3.28 mi</strong></p></article>
+      </div>
+
+      <div class="deep-section-title"><h2>Hourly patterns</h2><p>All three notebook views shown together · pickup hour, January 2024</p></div>
+      <div class="trend-grid">
+        <article class="deep-card"><h3>Trip volume by hour</h3><p class="sub">Trips picked up each hour</p><div id="trend-trips"></div><p class="deep-foot">Busiest hour: <strong>18:00</strong></p></article>
+        <article class="deep-card"><h3>Average fare by hour</h3><p class="sub">Mean fare amount · USD per trip</p><div id="trend-fare"></div><p class="deep-foot">Hourly averages include retained negative fares</p></article>
+        <article class="deep-card"><h3>Average duration by hour</h3><p class="sub">Mean minutes from pickup to drop-off</p><div id="trend-duration"></div><p class="deep-foot">The notebook’s 1–180 minute duration rule is applied</p></article>
+      </div>
+
+      <div class="deep-section-title"><h2>Relationships and components</h2><p>Notebook correlation matrix and principal component analysis</p></div>
+      <div class="deep-two">
+        <article class="deep-card"><h3>Feature correlation matrix</h3><p class="sub">Pearson r across the 12 numeric features selected in the notebook</p><div class="heatmap-scroll"><div class="heatmap-grid" id="feature-heatmap"></div></div><div class="heat-legend"><span>−1</span><i class="heat-gradient"></i><span>0</span><span>+1</span></div><p class="deep-foot">Hover or focus a cell to read its feature pair and correlation.</p></article>
+        <article class="deep-card"><h3>PCA scree plot</h3><p class="sub">Explained variance for all 8 standardized features</p><div class="scree-bars" id="pca-scree"></div><p class="deep-foot">The first 3 components retain <strong>82.48%</strong> of total variance; 3 components meet the notebook’s 80% target.</p></article>
+      </div>
+
+      <div class="deep-section-title"><h2>Peak, fare, and trip mix</h2><p>Probabilities, peak comparison, and payment codes reported in the notebook</p></div>
+      <div class="probability-grid" id="probability-grid"></div>
+      <div class="deep-two">
+        <article class="deep-card"><h3>Peak vs. off-peak fare test</h3><p class="sub">Welch’s independent-samples t-test · descriptive, not causal</p><div class="stat-grid-small"><div class="stat-small"><span>Peak mean fare</span><strong>$17.55</strong></div><div class="stat-small"><span>Off-peak mean fare</span><strong>$18.20</strong></div><div class="stat-small"><span>t statistic</span><strong>−30.13</strong></div><div class="stat-small"><span>p value</span><strong>2.04 × 10⁻¹⁹⁹</strong></div></div><div class="test-callout">The notebook reports a statistically significant difference in this sample. With millions of trips, significance alone does not indicate a large or causal effect.</div></article>
+        <article class="deep-card"><h3>Payment type codes</h3><p class="sub">Counts in the final sample · source provides numeric codes</p><div class="payment-list" id="payment-list"></div><p class="deep-foot">Payment-type labels are not mapped because the notebook does not include a code dictionary.</p></article>
+      </div>
+    </section>
+
+    <section class="analysis-grid" aria-label="Analysis notes">
+      <article class="panel panel-pad">
+        <div class="panel-head"><div><h2 class="panel-title">Dimensionality reduction</h2><p class="panel-subtitle">PCA on 8 standardized numeric features</p></div></div>
+        <div class="pca-value"><strong>82.5%</strong><span>of variance captured by the first 3 components</span></div>
+        <div class="pca-bar" role="img" aria-label="Component one: 45.8 percent; component two: 24.8 percent; component three: 11.8 percent; remaining variance: 17.5 percent"><i style="width:45.836%"></i><i style="width:24.809%"></i><i style="width:11.830%"></i><i style="width:17.525%"></i></div>
+        <div class="pca-legend"><span><i></i>Component 1 · 45.8%</span><span><i></i>Component 2 · 24.8%</span><span><i></i>Component 3 · 11.8%</span></div>
+      </article>
+      <article class="panel panel-pad">
+        <div class="panel-head"><div><h2 class="panel-title">How do the measures move together?</h2><p class="panel-subtitle">Pearson correlation in the final sample</p></div></div>
+        <div class="corr-list">
+          <div class="corr-item"><span class="corr-name">Fare · total amount</span><span class="corr-track"><i class="corr-fill" style="display:block;width:98%"></i></span><span class="corr-value">0.980</span></div>
+          <div class="corr-item"><span class="corr-name">Duration · fare</span><span class="corr-track"><i class="corr-fill" style="display:block;width:77.9%"></i></span><span class="corr-value">0.779</span></div>
+          <div class="corr-item"><span class="corr-name">Distance · fare</span><span class="corr-track"><i class="corr-fill" style="display:block;width:32.5%"></i></span><span class="corr-value">0.325</span></div>
+        </div>
+        <p class="corr-note">These are descriptive relationships; correlation does not establish causation.</p>
+      </article>
+    </section>
+
+    <section class="panel method-panel" aria-label="Data source and cleaning">
+      <details>
+        <summary>
+          <span class="method-summary-title"><span class="method-icon" aria-hidden="true">✓</span>From source file to final sample</span>
+          <span class="method-meta">Notebook steps · Expand for details</span>
+          <svg class="chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </summary>
+        <div class="method-content">
+          <p class="method-copy">The dashboard follows the notebook's cleaning sequence: remove rows missing <bdi>congestion_surcharge</bdi>, <bdi>Airport_fee</bdi>, <bdi>passenger_count</bdi>, <bdi>RatecodeID</bdi>, or <bdi>store_and_fwd_flag</bdi>; keep January trips; then apply limits on duration (1–180 min), distance (up to 100 mi), speed (up to 100 mph), and fare per mile (up to $100/mi). The notebook found no duplicate records.</p>
+          <div class="stage-list" id="stage-list"></div>
+          <div class="quality-note"><span class="quality-icon" aria-hidden="true">!</span><span id="quality-note-text">Some unusual values remain in the final sample, as in the notebook. Review the counts below when interpreting averages.</span></div>
+        </div>
+      </details>
+    </section>
+
+    <footer class="footer">
+      <span><strong>Source:</strong> yellow_tripdata_2024-01.csv · Processed by Project_DA.ipynb</span>
+      <span>All figures describe the sample after cleaning</span>
+    </footer>
+    <p class="sr-only" id="live-status" aria-live="polite"></p>
+  </main>
+
+  <script type="application/json" id="dashboard-data">{"stages":{"source":2964624,"complete_rows":2824462,"january_rows":2824444,"duration_filter":2788174,"distance_filter":2788141,"speed_filter":2788070,"final":2786363},"filters":{"all":{"all":{"trips":2786363,"fare_amount_sum":50014671.12,"trip_duration_min_sum":41669479.4167,"trip_distance_sum":9139491.58,"tip_amount_sum":9539004.14,"total_amount_sum":74530621.68,"speed_mph_sum":31893670.4466},"peak":{"trips":1058144,"fare_amount_sum":18567335.99,"trip_duration_min_sum":16064790.7,"trip_distance_sum":3301610.73,"tip_amount_sum":3658266.86,"total_amount_sum":28460832.98,"speed_mph_sum":11350187.1018},"offpeak":{"trips":1728219,"fare_amount_sum":31447335.13,"trip_duration_min_sum":25604688.7167,"trip_distance_sum":5837880.85,"tip_amount_sum":5880737.28,"total_amount_sum":46069788.7,"speed_mph_sum":20543483.3448}},"weekdays":{"all":{"trips":2079975,"fare_amount_sum":37776105.02,"trip_duration_min_sum":32021737.6167,"trip_distance_sum":6855315.07,"tip_amount_sum":7212609.05,"total_amount_sum":56503184.33,"speed_mph_sum":23233353.1489},"peak":{"trips":835018,"fare_amount_sum":14576972.57,"trip_duration_min_sum":12828709.5167,"trip_distance_sum":2566991.98,"tip_amount_sum":2911458.76,"total_amount_sum":22672215.84,"speed_mph_sum":8724892.7864},"offpeak":{"trips":1244957,"fare_amount_sum":23199132.45,"trip_duration_min_sum":19193028.1,"trip_distance_sum":4288323.09,"tip_amount_sum":4301150.29,"total_amount_sum":33830968.49,"speed_mph_sum":14508460.3624}},"weekend":{"all":{"trips":706388,"fare_amount_sum":12238566.1,"trip_duration_min_sum":9647741.8,"trip_distance_sum":2284176.51,"tip_amount_sum":2326395.09,"total_amount_sum":18027437.35,"speed_mph_sum":8660317.2977},"peak":{"trips":223126,"fare_amount_sum":3990363.42,"trip_duration_min_sum":3236081.1833,"trip_distance_sum":734618.75,"tip_amount_sum":746808.1,"total_amount_sum":5788617.14,"speed_mph_sum":2625294.3153},"offpeak":{"trips":483262,"fare_amount_sum":8248202.68,"trip_duration_min_sum":6411660.6167,"trip_distance_sum":1549557.76,"tip_amount_sum":1579586.99,"total_amount_sum":12238820.21,"speed_mph_sum":6035022.9824}}},"hourly":{"all":{"all":[[70913,1342323.98,968080.35,275510.3],[46437,776976.73,581765.567,150869.64],[32803,515543.03,391656.533,98952.18],[21145,360364.07,254579.767,73241.56],[13268,289091.0,184930.7,62945.26],[16182,431422.31,270256.7,99184.2],[36492,784429.42,579202.233,171165.66],[75979,1381679.07,1137906.983,267903.34],[107574,1859912.35,1624797.1,325997.45],[122096,2139648.8,1842668.467,369987.18],[133020,2342152.93,2026336.267,403736.94],[144439,2484463.96,2180268.933,416631.4],[157300,2728075.31,2375996.85,465973.29],[163004,2924210.25,2523294.967,512075.0],[175292,3288614.82,2880600.1,581122.83],[181051,3360414.81,3033717.15,590059.94],[182390,3448678.68,3083925.967,617623.11],[195491,3442098.88,3104833.6,595343.54],[200332,3307913.57,2870227.05,572249.6],[174282,2987404.64,2400431.533,552506.51],[152411,2677914.14,2053475.267,514071.88],[151581,2705301.7,2044708.817,526120.87],[133317,2477321.84,1844779.3,491566.1],[99564,1958714.83,1411039.217,404653.8]],"peak":[[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[75979,1381679.07,1137906.983,267903.34],[107574,1859912.35,1624797.1,325997.45],[122096,2139648.8,1842668.467,369987.18],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[182390,3448678.68,3083925.967,617623.11],[195491,3442098.88,3104833.6,595343.54],[200332,3307913.57,2870227.05,572249.6],[174282,2987404.64,2400431.533,552506.51],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0]],"offpeak":[[70913,1342323.98,968080.35,275510.3],[46437,776976.73,581765.567,150869.64],[32803,515543.03,391656.533,98952.18],[21145,360364.07,254579.767,73241.56],[13268,289091.0,184930.7,62945.26],[16182,431422.31,270256.7,99184.2],[36492,784429.42,579202.233,171165.66],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[133020,2342152.93,2026336.267,403736.94],[144439,2484463.96,2180268.933,416631.4],[157300,2728075.31,2375996.85,465973.29],[163004,2924210.25,2523294.967,512075.0],[175292,3288614.82,2880600.1,581122.83],[181051,3360414.81,3033717.15,590059.94],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[152411,2677914.14,2053475.267,514071.88],[151581,2705301.7,2044708.817,526120.87],[133317,2477321.84,1844779.3,491566.1],[99564,1958714.83,1411039.217,404653.8]]},"weekdays":{"all":[[36315,786172.64,529597.283,170918.58],[19826,391843.6,275073.317,81156.99],[13280,240361.0,175717.733,48776.21],[9150,182579.62,122119.5,38994.61],[7218,181638.79,111686.75,40193.97],[13379,350655.96,227086.633,80041.12],[31729,666792.2,513628.383,143764.14],[67790,1202202.7,1034422.75,227732.32],[93724,1609995.3,1464812.333,273902.18],[100247,1775944.91,1594541.567,297089.58],[102984,1875429.71,1685346.083,314840.38],[107999,1925116.96,1749985.6,315274.38],[114659,2056346.47,1836070.767,347171.99],[119330,2187978.72,1922239.067,382091.83],[130930,2499061.7,2229724.75,438226.81],[135636,2539952.41,2343199.9,442440.72],[135003,2576422.23,2337328.483,460385.29],[149335,2618408.96,2385951.9,450347.67],[154811,2527923.62,2198274.667,435932.95],[134108,2266074.85,1813377.817,421601.99],[117912,2052959.98,1572551.95,394352.34],[116206,2051387.86,1552238.283,398677.74],[98988,1827342.33,1357075.783,362691.59],[69416,1383512.5,989686.317,288709.69]],"peak":[[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[67790,1202202.7,1034422.75,227732.32],[93724,1609995.3,1464812.333,273902.18],[100247,1775944.91,1594541.567,297089.58],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[135003,2576422.23,2337328.483,460385.29],[149335,2618408.96,2385951.9,450347.67],[154811,2527923.62,2198274.667,435932.95],[134108,2266074.85,1813377.817,421601.99],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0]],"offpeak":[[36315,786172.64,529597.283,170918.58],[19826,391843.6,275073.317,81156.99],[13280,240361.0,175717.733,48776.21],[9150,182579.62,122119.5,38994.61],[7218,181638.79,111686.75,40193.97],[13379,350655.96,227086.633,80041.12],[31729,666792.2,513628.383,143764.14],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[102984,1875429.71,1685346.083,314840.38],[107999,1925116.96,1749985.6,315274.38],[114659,2056346.47,1836070.767,347171.99],[119330,2187978.72,1922239.067,382091.83],[130930,2499061.7,2229724.75,438226.81],[135636,2539952.41,2343199.9,442440.72],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[117912,2052959.98,1572551.95,394352.34],[116206,2051387.86,1552238.283,398677.74],[98988,1827342.33,1357075.783,362691.59],[69416,1383512.5,989686.317,288709.69]]},"weekend":{"all":[[34598,556151.34,438483.067,104591.72],[26611,385133.13,306692.25,69712.65],[19523,275182.03,215938.8,50175.97],[11995,177784.45,132460.267,34246.95],[6050,107452.21,73243.95,22751.29],[2803,80766.35,43170.067,19143.08],[4763,117637.22,65573.85,27401.52],[8189,179476.37,103484.233,40171.02],[13850,249917.05,159984.767,52095.27],[21849,363703.89,248126.9,72897.6],[30036,466723.22,340990.183,88896.56],[36440,559347.0,430283.333,101357.02],[42641,671728.84,539926.083,118801.3],[43674,736231.53,601055.9,129983.17],[44362,789553.12,650875.35,142896.02],[45415,820462.4,690517.25,147619.22],[47387,872256.45,746597.483,157237.82],[46156,823689.92,718881.7,144995.87],[45521,779989.95,671952.383,136316.65],[40174,721329.79,587053.717,130904.52],[34499,624954.16,480923.317,119719.54],[35375,653913.84,492470.533,127443.13],[34329,649979.51,487703.517,128874.51],[30148,575202.33,421352.9,115944.11]],"peak":[[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[8189,179476.37,103484.233,40171.02],[13850,249917.05,159984.767,52095.27],[21849,363703.89,248126.9,72897.6],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[47387,872256.45,746597.483,157237.82],[46156,823689.92,718881.7,144995.87],[45521,779989.95,671952.383,136316.65],[40174,721329.79,587053.717,130904.52],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0]],"offpeak":[[34598,556151.34,438483.067,104591.72],[26611,385133.13,306692.25,69712.65],[19523,275182.03,215938.8,50175.97],[11995,177784.45,132460.267,34246.95],[6050,107452.21,73243.95,22751.29],[2803,80766.35,43170.067,19143.08],[4763,117637.22,65573.85,27401.52],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[30036,466723.22,340990.183,88896.56],[36440,559347.0,430283.333,101357.02],[42641,671728.84,539926.083,118801.3],[43674,736231.53,601055.9,129983.17],[44362,789553.12,650875.35,142896.02],[45415,820462.4,690517.25,147619.22],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[0,0.0,0.0,0.0],[34499,624954.16,480923.317,119719.54],[35375,653913.84,492470.533,127443.13],[34329,649979.51,487703.517,128874.51],[30148,575202.33,421352.9,115944.11]]}},"daily":{"all":[[381008,7265188.46,5703332.9],[435760,7894810.92,6752683.633],[469037,8416024.62,7280190.483],[406596,7353520.42,6412350.333],[387574,6846560.6,5873180.267],[392954,6556730.57,5444044.917],[313434,5681835.53,4203696.883]],"peak":[[146391,2692562.16,2192061.15],[179823,3118359.21,2763322.9],[193423,3299772.58,2976826.983],[166170,2879570.68,2624556.933],[149211,2586707.94,2271941.55],[127247,2181437.59,1877173.267],[95879,1808925.83,1358907.917]],"offpeak":[[234617,4572626.3,3511271.75],[255937,4776451.71,3989360.733],[275614,5116252.04,4303363.5],[240426,4473949.74,3787793.4],[238363,4259852.66,3601238.717],[265707,4375292.98,3566871.65],[217555,3872909.7,2844788.967]]},"routes":[{"from":237,"to":236,"trips":21460},{"from":236,"to":237,"trips":18891},{"from":236,"to":236,"trips":14932},{"from":237,"to":237,"trips":13988},{"from":161,"to":237,"trips":10121},{"from":142,"to":239,"trips":8772},{"from":237,"to":161,"trips":8658},{"from":161,"to":236,"trips":8538}],"payments":[{"code":1,"trips":2302938},{"code":2,"trips":428478},{"code":4,"trips":40822},{"code":3,"trips":14125}],"quality":{"negative_fares":30250,"negative_totals":30325,"zero_distance":14013,"missing_after_notebook_filters":0}}</script>
+  <script type="application/json" id="expanded-data">{"stages":{"source":2964624,"complete":2824462,"january":2824444,"duration":2788174,"distance":2788141,"speed":2788070,"final":2786363},"summary":{"trips":2786363,"avg_fare":17.94980450142354,"median_fare":12.8,"avg_distance":3.280079293329692,"median_distance":1.69,"avg_duration":14.95479211311185,"median_duration":11.633333333333333,"avg_speed":11.446344373141269,"peak_share":0.37975812914541285,"long_share":0.15726630019132468,"fare_over20":0.2427160423821304,"fare_over20_peak":0.2279084888257175,"fare_over20_offpeak":0.25178232619824226},"histograms":{"duration":{"edges":[0.0,5.0,10.0,15.0,20.0,25.0,30.0,35.0,40.0,45.0,50.0,55.0,60.0,65.0,70.0,75.0,80.0,85.0,90.0,95.0,100.0,105.0,110.0,115.0,120.0,125.0,130.0,135.0,140.0,145.0,150.0,155.0,160.0,165.0,170.0,175.0,180.0],"counts":[327420,826851,632626,384525,224744,131926,82267,53352,36342,26149,18800,13385,8952,5863,4019,2593,1815,1204,839,621,484,391,260,207,163,125,102,89,57,41,38,27,32,27,18,9],"under":0,"over":0},"fare":{"edges":[-100.0,-95.0,-90.0,-85.0,-80.0,-75.0,-70.0,-65.0,-60.0,-55.0,-50.0,-45.0,-40.0,-35.0,-30.0,-25.0,-20.0,-15.0,-10.0,-5.0,0.0,5.0,10.0,15.0,20.0,25.0,30.0,35.0,40.0,45.0,50.0,55.0,60.0,65.0,70.0,75.0,80.0,85.0,90.0,95.0,100.0],"counts":[61,79,87,108,127,126,1216,193,221,284,365,707,658,795,1131,1676,3038,6311,10952,1887,39281,819205,851381,369778,185397,105318,69751,56670,49173,37937,19582,13551,9726,6855,98031,3987,4016,3959,2757,2871],"under":228,"over":0},"distance":{"edges":[0.0,1.0,2.0,3.0,4.0,5.0,6.0,7.0,8.0,9.0,10.0,11.0,12.0,13.0,14.0,15.0,16.0,17.0,18.0,19.0,20.0,21.0,22.0,23.0,24.0,25.0,26.0,27.0,28.0,29.0,30.0],"counts":[664717,951824,436741,194368,98059,61038,43240,33877,38419,41212,33572,24648,13851,8855,8533,9899,18829,33591,26432,15470,10449,5785,2551,1427,1223,1139,1431,1098,941,575],"under":0,"over":0}},"hourly":[{"trips":70913,"fare":18.929,"duration":13.652},{"trips":46437,"fare":16.732,"duration":12.528},{"trips":32803,"fare":15.716,"duration":11.94},{"trips":21145,"fare":17.043,"duration":12.04},{"trips":13268,"fare":21.789,"duration":13.938},{"trips":16182,"fare":26.661,"duration":16.701},{"trips":36492,"fare":21.496,"duration":15.872},{"trips":75979,"fare":18.185,"duration":14.977},{"trips":107574,"fare":17.29,"duration":15.104},{"trips":122096,"fare":17.524,"duration":15.092},{"trips":133020,"fare":17.608,"duration":15.233},{"trips":144439,"fare":17.201,"duration":15.095},{"trips":157300,"fare":17.343,"duration":15.105},{"trips":163004,"fare":17.939,"duration":15.48},{"trips":175292,"fare":18.761,"duration":16.433},{"trips":181051,"fare":18.561,"duration":16.756},{"trips":182390,"fare":18.908,"duration":16.908},{"trips":195491,"fare":17.607,"duration":15.882},{"trips":200332,"fare":16.512,"duration":14.327},{"trips":174282,"fare":17.141,"duration":13.773},{"trips":152411,"fare":17.57,"duration":13.473},{"trips":151581,"fare":17.847,"duration":13.489},{"trips":133317,"fare":18.582,"duration":13.838},{"trips":99564,"fare":19.673,"duration":14.172}],"daily":[{"trips":381008,"fare":19.068,"duration":14.969},{"trips":435760,"fare":18.117,"duration":15.496},{"trips":469037,"fare":17.943,"duration":15.522},{"trips":406596,"fare":18.086,"duration":15.771},{"trips":387574,"fare":17.665,"duration":15.154},{"trips":392954,"fare":16.686,"duration":13.854},{"trips":313434,"fare":18.128,"duration":13.412}],"peak":{"all":{"trips":2786363,"avg_fare":17.94980450142354,"median_fare":12.8,"avg_duration":14.95479211311185,"avg_distance":3.280079293329692},"peak":{"trips":1058144,"avg_fare":17.54707864903076,"median_fare":12.1,"avg_duration":15.182045827411015,"avg_distance":3.120190380515318},"offpeak":{"trips":1728219,"avg_fare":18.196383172503023,"median_fare":12.8,"avg_duration":14.815650514585633,"avg_distance":3.377975158240941}},"corrFeatures":["trip_distance","fare_amount","tip_amount","tolls_amount","extra","mta_tax","improvement_surcharge","congestion_surcharge","Airport_fee","duration","speed","fare_per_mile"],"correlation":[[1.0,0.896,0.593,0.64,0.168,-0.074,-0.006,-0.284,0.659,0.788,0.75,-0.105],[0.896,1.0,0.608,0.645,0.18,0.106,0.224,-0.155,0.625,0.784,0.609,-0.045],[0.593,0.608,1.0,0.487,0.214,0.029,0.092,-0.023,0.438,0.49,0.432,-0.049],[0.64,0.645,0.487,1.0,0.247,-0.083,0.054,-0.111,0.485,0.457,0.502,-0.051],[0.168,0.18,0.214,0.247,1.0,0.143,0.144,0.063,0.339,0.121,0.179,-0.008],[-0.074,0.106,0.029,-0.083,0.143,1.0,0.933,0.608,0.067,-0.029,-0.069,0.149],[-0.006,0.224,0.092,0.054,0.144,0.933,1.0,0.582,0.082,0.01,-0.016,0.164],[-0.284,-0.155,-0.023,-0.111,0.063,0.608,0.582,1.0,-0.307,-0.208,-0.282,0.126],[0.659,0.625,0.438,0.485,0.339,0.067,0.082,-0.307,1.0,0.445,0.595,-0.058],[0.788,0.784,0.49,0.457,0.121,-0.029,0.01,-0.208,0.445,1.0,0.318,-0.076],[0.75,0.609,0.432,0.502,0.179,-0.069,-0.016,-0.282,0.595,0.318,1.0,-0.122],[-0.105,-0.045,-0.049,-0.051,-0.008,0.149,0.164,0.126,-0.058,-0.076,-0.122,1.0]],"payment":{"1":2302938,"2":428478,"4":40822,"3":14125},"distanceCategories":{"Short":1636952,"Medium":711210,"Long":438201},"pca":[45.836,24.809,11.83,6.899,6.476,2.475,1.178,0.498],"welch":{"t":-30.1316114399695,"p":2.0431473550832847e-199}}</script>
+  <script>
+    (() => {
+      const DATA = JSON.parse(document.getElementById('dashboard-data').textContent);
+      const EXTRA = JSON.parse(document.getElementById('expanded-data').textContent);
+      const state = { day: 'all', period: 'all', metric: 'trips' };
+      const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+      const decimal = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+      const dayLabels = { all: 'All days', weekdays: 'Weekdays', weekend: 'Weekend' };
+      const periodLabels = { all: 'All day', peak: 'Peak hours', offpeak: 'Off-peak' };
+      const peakHours = new Set([7, 8, 9, 16, 17, 18, 19]);
+      const $ = (id) => document.getElementById(id);
+      const countText = (value) => number.format(Math.round(value || 0));
+      const moneyText = (value) => '$' + decimal.format(value || 0);
+      const minuteText = (value) => decimal.format(value || 0) + ' min';
+      const distanceText = (value) => decimal.format(value || 0) + ' mi';
+      const compactText = (value) => value >= 1000000 ? (value / 1000000).toFixed(2) + 'M' : value >= 10000 ? (value / 1000).toFixed(0) + 'K' : countText(value);
+      const mean = (row, index) => row[0] ? row[index] / row[0] : 0;
+
+      function getTotals() { return DATA.filters[state.day][state.period]; }
+      function setPressed(selector, key, value) {
+        document.querySelectorAll(selector).forEach((button) => button.setAttribute('aria-pressed', button.dataset[key] === value ? 'true' : 'false'));
+      }
+
+      function renderKpis() {
+        const totals = getTotals();
+        $('kpi-trips').textContent = countText(totals.trips);
+        $('kpi-fare').textContent = moneyText(totals.fare_amount_sum / totals.trips);
+        $('kpi-duration').textContent = minuteText(totals.trip_duration_min_sum / totals.trips);
+        $('kpi-distance').textContent = distanceText(totals.trip_distance_sum / totals.trips);
+        $('filter-caption').textContent = dayLabels[state.day] + ' · ' + periodLabels[state.period];
+      }
+
+      function renderHourly() {
+        const rows = DATA.hourly[state.day][state.period];
+        const values = rows.map((row) => state.metric === 'trips' ? row[0] : state.metric === 'fare' ? mean(row, 1) : mean(row, 2));
+        const max = Math.max(...values, 0);
+        const maxIndex = Math.max(0, values.indexOf(max));
+        const left = 48, right = 986, top = 20, base = 229, plotHeight = base - top;
+        const step = (right - left) / 24;
+        const metricLabel = state.metric === 'trips' ? 'Trips by pickup hour' : state.metric === 'fare' ? 'Average fare by pickup hour' : 'Average trip duration by pickup hour';
+        const unitLabel = state.metric === 'trips' ? 'Trips / hour' : state.metric === 'fare' ? 'USD / trip' : 'Minutes / trip';
+        const formatValue = (value) => state.metric === 'trips' ? countText(value) : decimal.format(value);
+        const grid = [0, .25, .5, .75, 1].map((fraction) => {
+          const y = base - plotHeight * fraction;
+          const label = formatValue(max * fraction);
+          return `<line class="gridline" x1="${left}" y1="${y}" x2="${right}" y2="${y}"></line><text class="axis-label" x="${left - 7}" y="${y - 4}" text-anchor="end">${label}</text>`;
+        }).join('');
+        const bars = values.map((value, hour) => {
+          const height = max ? Math.max(1, (value / max) * plotHeight) : 0;
+          const x = left + hour * step + (step - 21) / 2;
+          const y = base - height;
+          const klass = hour === maxIndex ? 'bar is-max' : peakHours.has(hour) ? 'bar peak-band' : 'bar';
+          const time = String(hour).padStart(2, '0') + ':00';
+          const extra = state.metric === 'trips' ? ` · ${moneyText(mean(rows[hour], 1))} avg. fare` : ` · ${countText(rows[hour][0])} trips`;
+          const title = `${time} — ${formatValue(value)} ${unitLabel}${extra}`;
+          return `<rect class="${klass}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="21" height="${height.toFixed(1)}" rx="5"><title>${title}</title></rect>`;
+        }).join('');
+        const ticks = [0, 6, 12, 18, 23].map((hour) => {
+          const x = left + hour * step + step / 2;
+          const label = String(hour).padStart(2, '0') + ':00';
+          return `<text class="axis-label" x="${x.toFixed(1)}" y="258" text-anchor="middle">${label}</text>`;
+        }).join('');
+        $('hour-chart').innerHTML = `<svg class="hour-chart" viewBox="0 0 1000 274" role="img" aria-label="${metricLabel}"><title>${metricLabel}</title>${grid}${bars}${ticks}</svg>`;
+        $('hour-legend').textContent = metricLabel;
+        $('hour-unit').textContent = unitLabel;
+        const tripRows = DATA.hourly[state.day][state.period].map((row) => row[0]);
+        const busiest = tripRows.indexOf(Math.max(...tripRows));
+        const time = String(busiest).padStart(2, '0') + ':00';
+        $('hero-hour').textContent = time;
+        $('hero-hour-detail').innerHTML = `<strong>${countText(tripRows[busiest])}</strong> trips in the current selection`;
+        $('hour-note-text').innerHTML = state.metric === 'trips'
+          ? `Highest volume in the current selection is at <strong>${time}</strong>. Hours remain in chronological order.`
+          : state.metric === 'fare'
+            ? `Average fare per trip is highest at <strong>${moneyText(max)}</strong> in the current selection.`
+            : `Average trip duration is highest at <strong>${minuteText(max)}</strong> in the current selection.`;
+      }
+
+      function renderComparison() {
+        const peak = DATA.filters[state.day].peak;
+        const off = DATA.filters[state.day].offpeak;
+        const peakFare = peak.fare_amount_sum / peak.trips;
+        const offFare = off.fare_amount_sum / off.trips;
+        const peakDuration = peak.trip_duration_min_sum / peak.trips;
+        const offDuration = off.trip_duration_min_sum / off.trips;
+        const maxFare = Math.max(peakFare, offFare, .01);
+        const maxDuration = Math.max(peakDuration, offDuration, .01);
+        $('peak-comparison').innerHTML = `
+          <div class="compare-row"><div class="compare-labels"><span>Avg. fare · Peak</span><strong>${moneyText(peakFare)}</strong></div><div class="compare-track"><div class="compare-fill" style="width:${(peakFare / maxFare * 100).toFixed(1)}%"></div></div></div>
+          <div class="compare-row"><div class="compare-labels"><span>Avg. fare · Off-peak</span><strong>${moneyText(offFare)}</strong></div><div class="compare-track"><div class="compare-fill off" style="width:${(offFare / maxFare * 100).toFixed(1)}%"></div></div></div>
+          <div class="compare-row"><div class="compare-labels"><span>Avg. duration · Peak</span><strong>${minuteText(peakDuration)}</strong></div><div class="compare-track"><div class="compare-fill" style="width:${(peakDuration / maxDuration * 100).toFixed(1)}%"></div></div></div>
+          <div class="compare-row"><div class="compare-labels"><span>Avg. duration · Off-peak</span><strong>${minuteText(offDuration)}</strong></div><div class="compare-track"><div class="compare-fill off" style="width:${(offDuration / maxDuration * 100).toFixed(1)}%"></div></div></div>`;
+        $('peak-trips').textContent = countText(peak.trips);
+        $('offpeak-trips').textContent = countText(off.trips);
+        const fareDiff = peakFare - offFare;
+        const comparison = fareDiff < 0
+          ? `lower than off-peak by ${moneyText(Math.abs(fareDiff))}`
+          : fareDiff > 0
+            ? `higher than off-peak by ${moneyText(Math.abs(fareDiff))}`
+            : 'the same as off-peak';
+        $('compare-intro').innerHTML = `Peak average fare is <strong>${comparison}</strong>. Peak hours are <strong>07–09</strong> and <strong>16–19</strong>.`;
+      }
+
+      function renderDays() {
+        const rows = DATA.daily[state.period];
+        const indices = state.day === 'weekdays' ? [0, 1, 2, 3, 4] : state.day === 'weekend' ? [5, 6] : [0, 1, 2, 3, 4, 5, 6];
+        const max = Math.max(...indices.map((i) => rows[i][0]), 0);
+        const bestIndex = indices.reduce((best, i) => rows[i][0] > rows[best][0] ? i : best, indices[0]);
+        $('day-chart').innerHTML = indices.map((i) => {
+          const value = rows[i][0];
+          const height = max ? Math.max(2, value / max * 100) : 2;
+          const klass = i === bestIndex ? 'day-item is-max' : 'day-item';
+          return `<div class="${klass}" aria-label="${dayNames[i]}: ${countText(value)} trips"><span class="day-count">${compactText(value)}</span><div class="day-track"><div class="day-fill" style="height:${height.toFixed(1)}%"></div></div><span class="day-name">${dayNames[i]}</span></div>`;
+        }).join('');
+        $('day-insight-text').innerHTML = `<strong>${dayNames[bestIndex]}</strong> has the most trips in the current selection, with <strong>${countText(rows[bestIndex][0])}</strong> trips.`;
+      }
+
+      function renderRoutes() {
+        const max = DATA.routes[0].trips;
+        $('route-list').innerHTML = DATA.routes.map((route, index) => {
+          const width = route.trips / max * 100;
+          const rank = String(index + 1).padStart(2, '0');
+          return `<div class="route-row"><span class="route-rank">${rank}</span><span class="route-pair">${route.from} <span aria-hidden="true">→</span> ${route.to}</span><span class="route-bar-wrap" aria-hidden="true"><span class="route-bar" style="display:block;width:${width.toFixed(1)}%"></span></span><span class="route-count">${countText(route.trips)}</span></div>`;
+        }).join('');
+      }
+
+      function renderStages() {
+        const stages = [
+          ['Source rows', DATA.stages.source],
+          ['After missing-value removal', DATA.stages.complete_rows],
+          ['January trips', DATA.stages.january_rows],
+          ['Duration 1–180 min', DATA.stages.duration_filter],
+          ['Distance up to 100 mi', DATA.stages.distance_filter],
+          ['Speed up to 100 mph', DATA.stages.speed_filter],
+          ['Final sample', DATA.stages.final]
+        ];
+        const source = DATA.stages.source;
+        $('stage-list').innerHTML = stages.map(([label, value], index) => `<div class="stage"><div class="stage-name">${label}</div><div class="stage-count">${countText(value)}</div><div class="stage-track"><div class="stage-fill" style="width:${(value / source * 100).toFixed(1)}%;background:${index === stages.length - 1 ? 'var(--clay)' : ''}"></div></div></div>`).join('');
+        const q = DATA.quality;
+        $('quality-note-text').innerHTML = `The final sample includes <strong>${countText(q.negative_fares)}</strong> negative fares, <strong>${countText(q.negative_totals)}</strong> negative total amounts, and <strong>${countText(q.zero_distance)}</strong> zero-distance trips. The notebook rules do not remove these records; interpret averages accordingly.`;
+      }
+
+      function renderHistogram(id, key, unit, decimals = 0) {
+        const data = EXTRA.histograms[key];
+        const counts = data.counts;
+        const max = Math.max(...counts, 1);
+        const width = 460, height = 190, left = 12, right = 450, top = 12, base = 151;
+        const plotW = right - left, plotH = base - top, step = plotW / counts.length;
+        const bars = counts.map((value, index) => {
+          const barH = value / max * plotH;
+          const x = left + index * step + 1;
+          const y = base - barH;
+          const from = data.edges[index], to = data.edges[index + 1];
+          const formatEdge = (n) => key === 'fare' ? '$' + decimal.format(n) : decimals ? decimal.format(n) : number.format(n);
+          return `<rect class="hist-bar${value === max ? ' emphasis' : ''}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1,step-2).toFixed(1)}" height="${barH.toFixed(1)}" rx="2"><title>${formatEdge(from)}–${formatEdge(to)} ${unit}: ${countText(value)} trips</title></rect>`;
+        }).join('');
+        const ticks = [0,.25,.5,.75,1].map((p) => {
+          const index = Math.min(data.edges.length - 1, Math.round(p * (data.edges.length - 1)));
+          let label = data.edges[index];
+          label = key === 'fare' ? '$' + number.format(label) : (decimals ? decimal.format(label) : number.format(label));
+          const x = left + p * plotW;
+          return `<line class="axis" x1="${x}" y1="${top}" x2="${x}" y2="${base}"></line><text class="label" x="${x}" y="172" text-anchor="middle">${label}</text>`;
+        }).join('');
+        $(id).innerHTML = `<svg class="histogram" viewBox="0 0 ${width} ${height}" role="img" aria-label="${key} distribution histogram">${ticks}<line class="axis" x1="${left}" y1="${base}" x2="${right}" y2="${base}"></line>${bars}</svg>`;
+        const extra = data.under ? ` · ${countText(data.under)} below range` : '';
+        $(id).insertAdjacentHTML('afterend', `<p class="sr-only">${countText(data.over)} observations above the displayed range${extra}.</p>`);
+      }
+
+      function renderTrend(id, metric, label) {
+        const rows = EXTRA.hourly;
+        const values = rows.map((row) => row[metric]);
+        const max = Math.max(...values), min = Math.min(...values);
+        const left = 20, right = 450, top = 15, base = 151;
+        const xAt = (i) => left + (right-left) * i / 23;
+        const yAt = (v) => base - ((v-min) / ((max-min) || 1)) * (base-top-8);
+        const points = values.map((v,i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(' ');
+        const dots = values.map((v,i) => `<circle class="trend-dot" cx="${xAt(i).toFixed(1)}" cy="${yAt(v).toFixed(1)}" r="3"><title>${String(i).padStart(2,'0')}:00 · ${label(v)}</title></circle>`).join('');
+        const ticks = [0,6,12,18,23].map((i) => `<text class="label" x="${xAt(i)}" y="174" text-anchor="middle">${String(i).padStart(2,'0')}</text>`).join('');
+        $(id).innerHTML = `<svg class="mini-trend" viewBox="0 0 460 190" role="img" aria-label="${label(max)} maximum ${metric} value across pickup hours"><line class="axis" x1="${left}" y1="${top}" x2="${right}" y2="${top}"></line><line class="axis" x1="${left}" y1="${base}" x2="${right}" y2="${base}"></line><polyline class="trend-line" points="${points}"></polyline>${dots}${ticks}</svg>`;
+      }
+
+      function renderHeatmap() {
+        const labels = ['Distance','Fare','Tip','Tolls','Extra','MTA tax','Improvement','Congestion','Airport fee','Duration','Speed','Fare / mi'];
+        const cells = ['<span></span>'].concat(labels.map((label) => `<span class="heat-label" title="${label}">${label}</span>`));
+        EXTRA.correlation.forEach((row, i) => {
+          cells.push(`<span class="heat-label" title="${labels[i]}">${labels[i]}</span>`);
+          row.forEach((value, j) => {
+            const alpha = .10 + Math.abs(value) * .46;
+            const color = value >= 0 ? `rgba(23,74,69,${alpha})` : `rgba(210,139,97,${alpha})`;
+            const foreground = Math.abs(value) > .64 ? '#fff' : '#193d39';
+            cells.push(`<span class="heat-cell${i===j?' diag':''}" style="background:${color};color:${foreground}" title="${labels[i]} × ${labels[j]}: ${value.toFixed(3)}">${value.toFixed(2)}</span>`);
+          });
+        });
+        $('feature-heatmap').innerHTML = cells.join('');
+      }
+
+      function renderDeepDive() {
+        renderHistogram('hist-duration','duration','min');
+        renderHistogram('hist-fare','fare','USD');
+        renderHistogram('hist-distance','distance','mi');
+        renderTrend('trend-trips','trips',(v)=>countText(v));
+        renderTrend('trend-fare','fare',(v)=>moneyText(v));
+        renderTrend('trend-duration','duration',(v)=>minuteText(v));
+        renderHeatmap();
+        $('pca-scree').innerHTML = EXTRA.pca.map((value,i) => `<div class="scree-item"><span class="scree-value">${value.toFixed(1)}%</span><div class="scree-bar" style="height:${Math.max(2,value/45.836*100)}%"></div><span class="scree-label">PC${i+1}</span></div>`).join('');
+        const s = EXTRA.summary;
+        const probabilities = [
+          ['37.98%','Peak trips'],['24.27%','Trips with fare over $20'],['22.79%','Peak trips with fare over $20'],['25.18%','Off-peak trips with fare over $20'],['15.73%','Long trips over 5 miles']
+        ];
+        $('probability-grid').innerHTML = probabilities.map(([value,label]) => `<div class="probability-card"><strong>${value}</strong><span>${label}</span></div>`).join('');
+        const payments = Object.entries(EXTRA.payment).sort((a,b)=>b[1]-a[1]);
+        const paymentMax = Number(payments[0][1]);
+        $('payment-list').innerHTML = payments.map(([code,trips]) => `<div class="payment-row"><span>Type ${code}</span><div class="payment-track"><div class="payment-fill" style="width:${(trips/paymentMax*100).toFixed(1)}%"></div></div><strong>${compactText(trips)}</strong></div>`).join('');
+      }
+
+      function render() {
+        renderKpis();
+        renderHourly();
+        renderComparison();
+        renderDays();
+        $('live-status').textContent = `Report updated: ${dayLabels[state.day]}, ${periodLabels[state.period]}.`;
+      }
+
+      document.querySelectorAll('[data-day]').forEach((button) => button.addEventListener('click', () => {
+        state.day = button.dataset.day;
+        setPressed('[data-day]', 'day', state.day);
+        render();
+      }));
+      document.querySelectorAll('[data-period]').forEach((button) => button.addEventListener('click', () => {
+        state.period = button.dataset.period;
+        setPressed('[data-period]', 'period', state.period);
+        render();
+      }));
+      document.querySelectorAll('[data-metric]').forEach((button) => button.addEventListener('click', () => {
+        state.metric = button.dataset.metric;
+        setPressed('[data-metric]', 'metric', state.metric);
+        renderHourly();
+      }));
+      $('reset-button').addEventListener('click', () => {
+        state.day = 'all'; state.period = 'all'; state.metric = 'trips';
+        setPressed('[data-day]', 'day', state.day);
+        setPressed('[data-period]', 'period', state.period);
+        setPressed('[data-metric]', 'metric', state.metric);
+        render();
+      });
+      $('print-button').addEventListener('click', () => window.print());
+      renderRoutes();
+      renderStages();
+      renderDeepDive();
+      render();
+    })();
+  </script>
+</body>
+</html>
